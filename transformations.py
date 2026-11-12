@@ -35,23 +35,29 @@ def normalize_order(raw: dict) -> dict:
         "note": raw["note"].strip(),
     }
 
-def normalize_orders(orders: list[dict]) -> list[dict]:
+def transform_orders(raw_orders: list[dict], source_file: str) -> tuple[list[dict], list[dict]]:
     clean = []
     rejected = []
     accepted_ids = set()
-    for order in orders:
-        try:
-            clean_order = normalize_order(order)
-        except (ValueError, TypeError) as exc:
-            rejected.append({
-                **order,
-                "reason": f"{exc}"
-            })
-            continue
-        clean.append(clean_order)
-        accepted_ids.add(clean_order["order_id"])
 
-    return clean, rejected, accepted_ids
+    for record_number, raw in enumerate(raw_orders, start=1):
+        try:
+            order = normalize_order(raw)
+            if order["order_id"] in accepted_ids:
+                raise ValueError("Duplicate order_id")
+        except (KeyError, TypeError, ValueError) as exc:
+            rejected.append({
+                "source_file": source_file,
+                "record_number": record_number,
+                "raw_order_id": raw.get("order_id"),
+                "error_type": type(exc).__name__,
+                "reason": str(exc),
+            })
+        else:
+            accepted_ids.add(order["order_id"])
+            clean.append(order)
+
+    return clean, rejected
 
 
 
