@@ -1,6 +1,6 @@
-
-
+from collections.abc import Iterator
 from decimal import Decimal, InvalidOperation
+
 
 def normalize_order(raw: dict) -> dict:
     for field in ("order_id", "customer_name", "status", "amount", "country", "note"):
@@ -35,29 +35,23 @@ def normalize_order(raw: dict) -> dict:
         "note": raw["note"].strip(),
     }
 
-def transform_orders(raw_orders: list[dict], source_file: str) -> tuple[list[dict], list[dict]]:
-    clean = []
-    rejected = []
+
+def iter_transformed(rows: Iterator[tuple[int, dict]], source_file: str) -> Iterator[tuple[bool, dict]]:
     accepted_ids = set()
 
-    for record_number, raw in enumerate(raw_orders, start=1):
+    for position, raw in rows:
         try:
             order = normalize_order(raw)
             if order["order_id"] in accepted_ids:
                 raise ValueError("Duplicate order_id")
-        except (KeyError, TypeError, ValueError) as exc:
-            rejected.append({
+        except (KeyError, ValueError, TypeError) as error:
+            yield False, {
                 "source_file": source_file,
-                "record_number": record_number,
+                "record_number": position,
                 "raw_order_id": raw.get("order_id"),
-                "error_type": type(exc).__name__,
-                "reason": str(exc),
-            })
+                "error_type": type(error).__name__,
+                "reason": str(error),
+            }
         else:
             accepted_ids.add(order["order_id"])
-            clean.append(order)
-
-    return clean, rejected
-
-
-
+            yield True, order
